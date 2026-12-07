@@ -1,6 +1,7 @@
-// Consultation requests are handled by Netlify Forms (form name "consultation").
-// Netlify caps a submission at 8 MB in total, so uploads are limited to 7 MB.
-const MAX_UPLOAD_BYTES = 7 * 1024 * 1024;
+// Consultation requests are emailed through Web3Forms (web3forms.com).
+// Get a free access key at web3forms.com (enter americancabinetryinc@gmail.com), paste it
+// below between the quotes, and the form starts delivering. The key is meant to be public.
+const FORM_ACCESS_KEY = "";
 
 (() => {
   const header = document.querySelector("[data-header]");
@@ -88,10 +89,6 @@ const MAX_UPLOAD_BYTES = 7 * 1024 * 1024;
         if (!f.value.trim()) return "Please enter your email.";
         return emailPattern.test(f.value.trim()) ? "" : "Enter an email like name@example.com.";
       },
-      upload: (f) => {
-        const file = f.files[0];
-        return file && file.size > MAX_UPLOAD_BYTES ? "That file is over 7 MB. Please choose a smaller photo or PDF." : "";
-      },
     };
 
     const showError = (field, message) => {
@@ -109,8 +106,7 @@ const MAX_UPLOAD_BYTES = 7 * 1024 * 1024;
 
     Object.keys(rules).forEach((name) => {
       const field = form.elements[name];
-      const event = field.type === "file" ? "change" : "blur";
-      field.addEventListener(event, () => {
+      field.addEventListener("blur", () => {
         if (field.value || field.getAttribute("aria-invalid") === "true") validateField(field);
       });
       field.addEventListener("input", () => {
@@ -118,26 +114,36 @@ const MAX_UPLOAD_BYTES = 7 * 1024 * 1024;
       });
     });
 
-    // Netlify only keeps fields that exist in the form's HTML, so send the form as-is.
     const buildPayload = () => {
       const data = new FormData(form);
-      data.set("form-name", form.getAttribute("name"));
+      const who = form.elements.customer_type.selectedOptions[0].textContent.trim();
+      data.delete("_honey");
+      data.set("access_key", FORM_ACCESS_KEY);
+      data.set("subject", `New consultation request: ${form.elements.name.value.trim()}${form.elements.customer_type.value ? ` (${who})` : ""}`);
+      data.set("from_name", form.elements.name.value.trim());
+      data.set("replyto", form.elements.email.value.trim());
       data.set("page", window.location.pathname);
-      if (!form.elements.upload.files.length) data.delete("upload");
       return data;
     };
 
-    // No Content-Type header: the browser sets the multipart boundary for file uploads.
     const sendLead = async (payload) => {
+      if (!FORM_ACCESS_KEY) throw new Error("Form access key is not set yet");
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 45000);
       try {
-        const res = await fetch("/", { method: "POST", body: payload, signal: controller.signal });
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
+        const res = await fetch("https://api.web3forms.com/submit", {
+          method: "POST",
+          headers: { Accept: "application/json" },
+          body: payload,
+          signal: controller.signal,
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || body.success !== true) throw new Error(body.message || `Request failed (${res.status})`);
       } finally {
         clearTimeout(timer);
       }
     };
+
 
     const setSending = (sending) => {
       button.disabled = sending;
@@ -178,6 +184,7 @@ const MAX_UPLOAD_BYTES = 7 * 1024 * 1024;
       }
 
       summary.hidden = true;
+      if (form.elements._honey.value) { form.reset(); success.hidden = false; return; }
       setSending(true);
       try {
         await sendLead(buildPayload());
