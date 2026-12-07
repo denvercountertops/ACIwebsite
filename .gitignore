@@ -10,3 +10,7 @@ publish/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Handoff package (internal, never publish)
+ACI-website-handoff.md
+ACI-website-project.zip
