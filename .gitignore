@@ -14,3 +14,6 @@ desktop.ini
 # Handoff package (internal, never publish)
 ACI-website-handoff.md
 ACI-website-project.zip
+
+# Cloudflare Wrangler local cache (account info)
+.wrangler/
